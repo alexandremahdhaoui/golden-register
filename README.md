@@ -36,6 +36,9 @@ forge-ci apply --config golden-register/forge-ci.yaml --root .
                                                   # process -> evaluate -> canary -> mint
 ```
 
+forge-ci writes every file in `.github/workflows` from `forge-ci.yaml`, so an edit by hand in a workflow file gets lost.
+The image version of the workflows comes from the register through the file `.forge/toolchain-image`.
+
 The canary syncs the playground workspace against this checkout as it stands
 and runs a consumer gate; red means the stage does not advance, nothing
 mints, and nothing publishes. Run records land in golden-state.
