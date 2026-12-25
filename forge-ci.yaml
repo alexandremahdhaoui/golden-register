@@ -26,9 +26,6 @@ managers:
     spec:
       statePath: .forge-ci/manager-local.json
 
-  # Realizes the GitHub surface the actions engine declares: converged
-  # workflow files on this checkout, sealed Actions secrets, workflow
-  # enablement. It reads GITHUB_TOKEN from the environment (.envrc).
   - alias: github
     engine: "forge://github.com/alexandremahdhaoui/forge-ci/cmd/ci-manager-github"
     spec:
@@ -41,12 +38,6 @@ engines:
     engine: "forge://github.com/alexandremahdhaoui/forge-ci/cmd/ci-compute-local"
     manager: local
 
-  # The GitHub surface, owned by the engine that uses it: every workflow
-  # file under .github/workflows is declared from this spec (templated;
-  # `content:` on an entry overrides verbatim), beside the Actions
-  # secrets and enablement. Bootstrap provisions the lot, every apply
-  # re-converges it - a hand-edited workflow drifts back to this spec.
-  # No substage routes here yet; the stages below stay on local compute.
   - alias: actions
     type: compute
     engine: "forge://github.com/alexandremahdhaoui/forge-ci/cmd/ci-compute-github"
@@ -54,34 +45,9 @@ engines:
     spec:
       repo: alexandremahdhaoui/golden-register
       dir: golden-register
-      # Every job runs in the published toolchain, so nothing here builds
-      # forge from source. The version is the one the register carries on
-      # internal:ghcr.io/alexandremahdhaoui/forge, written by proof with the
-      # revision that produced it; read it with forge-register status and
-      # never typed here.
-      #
-      # The three pieces that used to be missing exist now: the factory
-      # declares toolchain.image, sync resolves the track and persists the
-      # full reference into the generated .forge/toolchain-image at the
-      # workspace root, and container.file reads it there at declare time.
-      # This pipeline runs with --root .., so the file resolves at the
-      # workspace root the sync wrote it into.
       container:
         file: .forge/toolchain-image
-      # No setup actions. The image carries the toolchain, and a setup-go
-      # step would install a second one over it.
       workspace:
-        # One command stands the whole workspace up. forge is already on PATH
-        # inside the image, so the seed no longer needs a pinned go run of a
-        # forge-factory built from source.
-        #
-        # A container carries tools and not members, so this step stays: it
-        # is the only thing that puts the repos on disk.
-        #
-        # The toolchainScript that was here did (cd forge && go install
-        # ./cmd/forge), and forge is not a member of golden-factory - it is a
-        # verbatim go dependency. So that line could never work from this
-        # workspace, and every scheduled run died in it.
         bootstrapCommand: forge clone git@github.com:alexandremahdhaoui/golden-factory.git .
       secrets:
         - name: FORGE_CI_GITHUB_TOKEN
@@ -99,15 +65,8 @@ engines:
             # FORGE_CI_GITHUB_TOKEN - a token that can read every workspace member and push
             # to this repo - because the pipeline builds the whole playground
             # workspace around this checkout.
-          # Weekly, Monday morning: the register advances by policy, not by
-          # calendar - an advisory on a resolved version fails a consumer
-          # sync the moment it lands, whatever this cadence says, so the
-          # cron only paces adoption of new versions.
-          # Quoted: a bare on is the boolean true to the YAML parser.
           "on":
             cron: "0 6 * * 1"
-          # A dispatched or scheduled run has no audience here: whoever caused
-          # it is watching another repo's checks, or nobody typed it at all.
           reportFailure: true
           job: apply
           stepName: Run the register pipeline
@@ -131,14 +90,19 @@ engines:
             #   forge-register add go:github.com/x/pkg --reason "..." \
             #     --dispatch <owner>/golden-register
           "on":
-            events: [admission-request]
-          # A dispatched or scheduled run has no audience here: whoever caused
-          # it is watching another repo's checks, or nobody typed it at all.
+            events:
+              - admission-request
           reportFailure: true
           job: file
           stepName: File the request
           secret: FORGE_CI_GITHUB_TOKEN
-          payloadEnv: [ecosystem, package, track, version, requester, reason]
+          payloadEnv:
+            - ecosystem
+            - package
+            - track
+            - version
+            - requester
+            - reason
           command: |
             cd golden-register
             forge-register add \
@@ -159,11 +123,11 @@ engines:
           tagPattern: "v*"
           secret: FORGE_CI_DISPATCH_TOKEN
           eventType: register-tag
-          consumers: [golden-factory, golden-register-consumer]
+          consumers:
+            - golden-factory
+            - golden-register-consumer
         - name: release
           kind: release
-          # It stands the workspace up to reach the toolchain, and that clone
-          # reaches private members.
           secret: FORGE_CI_GITHUB_TOKEN
       runner:
         name: ci-runner
@@ -171,9 +135,6 @@ engines:
         setupScript: |
           for d in */; do [ -f "$d.envrc" ] || touch "$d.envrc"; done
 
-  # The pipeline's own run records live in golden-state like every other
-  # pipeline's, kept apart from the index this pipeline writes: a run is not
-  # a register record.
   - alias: pipeline-state
     type: state
     engine: "forge://github.com/alexandremahdhaoui/forge-ci/cmd/ci-state-git"
@@ -186,19 +147,14 @@ engines:
     engine: "forge://github.com/alexandremahdhaoui/forge-ci/cmd/ci-trigger-watch"
     manager: local
     spec:
-      watch: ["golden-register"]
+      watch:
+        - golden-register
 
   - alias: all-pass
     type: promotion
     engine: "forge://github.com/alexandremahdhaoui/forge-ci/cmd/ci-promotion-all"
     manager: local
 
-  # Tag-on-green: a canary-green run tags and publishes on its own, which is
-  # what makes a mint reach consumers - the propagate fan-out below fires on
-  # the tag, and without this engine that loop was dead. The version is
-  # derived from the last tag (never typed), the engine speaks the GitHub
-  # API over HTTP with the named token - there is no gh dependency - and a
-  # re-run of an already-published revision converges instead of failing.
   - alias: publish
     type: artifact
     engine: "forge://github.com/alexandremahdhaoui/forge-ci/cmd/ci-artifact-release"
@@ -208,25 +164,36 @@ engines:
       tokenEnv: FORGE_CI_GITHUB_TOKEN
 
 state: pipeline-state
-triggers: [on-change]
+triggers:
+  - on-change
 
 targets:
   - alias: process
     binary: forge
-    args: [test, run, process]
-    in: [golden-register]
+    args:
+      - test
+      - run
+      - process
+    in:
+      - golden-register
 
   - alias: evaluate
     binary: forge
-    args: [test, run, evaluate]
-    in: [golden-register]
+    args:
+      - test
+      - run
+      - evaluate
+    in:
+      - golden-register
 
-  # The canary syncs the playground workspace against the candidate index
-  # and runs a consumer gate. Red means nothing mints and nothing publishes.
   - alias: canary
     binary: forge
-    args: [test, run, canary]
-    in: [golden-register]
+    args:
+      - test
+      - run
+      - canary
+    in:
+      - golden-register
 
 stages:
   - name: process
@@ -234,37 +201,27 @@ stages:
     substages:
       - name: default
         engine: here
-        manager: local
-        targets: [process]
+        targets:
+          - process
 
   - name: evaluate
     promotion: all-pass
     substages:
       - name: default
         engine: here
-        manager: local
-        targets: [evaluate]
+        targets:
+          - evaluate
 
   - name: canary
     promotion: all-pass
     substages:
       - name: default
         engine: here
-        manager: local
-        targets: [canary]
+        targets:
+          - canary
 
-  # The release is a substage naming the artifact engine, in a stage of its
-  # own after the canary: substages of one stage run at the same time, so a
-  # publish beside the canary would tag while the canary was still deciding.
-  # Only a canary-green index state is a claim consumers may rely on, and
-  # stage order is what says so.
-  #
-  # The revision is minted before the first stage, by the evaluate phase. It
-  # is the run's identity and not its verdict; what says this index state was
-  # proven is the canary's run record and this release.
   - name: release
     promotion: all-pass
     substages:
       - name: publish
         engine: publish
-        manager: local
