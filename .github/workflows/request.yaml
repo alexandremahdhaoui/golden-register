@@ -41,7 +41,7 @@ jobs:
   file:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/alexandremahdhaoui/forge:v0.66.0
+      image: ghcr.io/alexandremahdhaoui/forge:v0.69.0
     steps:
 
       - name: Check out the workspace around this repo
