@@ -22,6 +22,13 @@ test:
   - name: lint-license
     runner: forge://license-lint
 
+  - name: test-publish-members
+    runner: forge://generic-test-runner
+    spec:
+      command: sh
+      args:
+        - hack/test-publish-members.sh
+
   - name: process
     runner: forge://generic-test-runner
     spec:

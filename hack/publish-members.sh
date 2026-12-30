@@ -16,23 +16,14 @@
 
 set -eu
 
-# Publish every runnable-bearing member into the internal track, with the newest
-# minted revision as provenance. The revision record pins each member's
-# sha, so a consumer resolves the exact proven tuple with no version typed.
-#
-# The version label is the member's newest tag, or a dev label carrying the
-# proven sha when no tag exists yet. The provenance record is what pins;
-# the label is what humans read.
-
 ROOT="${1:-..}"
-STATE="$ROOT/golden-state/revisions"
 
-[ -d "$STATE" ] || { echo "publish-members: no revisions at $STATE; run the workspace pipeline first" >&2; exit 1; }
+PROVENANCE="${FORGE_CI_REVISION:-}"
+[ -n "$PROVENANCE" ] || { echo "publish-members: FORGE_CI_REVISION is not set. forge-ci sets it to the revision of the run, so start this stage with forge-ci" >&2; exit 1; }
 
-RECORD=$(grep -l '"golden-go"' "$STATE"/*.json 2>/dev/null | xargs ls -t 2>/dev/null | head -1)
-[ -n "$RECORD" ] || { echo "publish-members: no revision covers the members; run the workspace pipeline first" >&2; exit 1; }
+RECORD="$ROOT/golden-state/revisions/$PROVENANCE.json"
+[ -f "$RECORD" ] || { echo "publish-members: the revision $PROVENANCE has no record at $RECORD" >&2; exit 1; }
 
-PROVENANCE=$(basename "$RECORD" .json)
 echo "publish-members: provenance $PROVENANCE"
 
 publish() {
